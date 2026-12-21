@@ -77,10 +77,11 @@ App 会在启动后和持续运行期间每天检查一次 GitHub 上带 DMG 的
 - 农历由 macOS 自带的 `Calendar(identifier: .chinese)` 离线计算。
 - 2025 年放假与调休来自[国务院办公厅通知（国办发明电〔2024〕12号）](https://www.gov.cn/zhengce/zhengceku/202411/content_6986383.htm)。
 - 2026 年放假与调休来自[国务院办公厅通知（国办发明电〔2025〕7号）](https://www.gov.cn/zhengce/content/202511/content_7047090.htm)。
+- 2027 年放假与调休来自[国务院办公厅通知（国办发明电〔2026〕10号）](https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm)。
 - 每年离线标注元旦、劳动节、国庆，以及按农历计算的除夕、春节、端午、中秋。尚未获得正式安排时，只标注节日当天，不推测连休或补班。
 - 清明日期采用[香港天文台对照表](https://www.hko.gov.hk/tc/gts/time/conversion1_text.htm)，内置 2025–2100 年。
-- 正式放假安排保存在 [`Data/holidays.json`](Data/holidays.json)。App 启动、重新打开面板及持续运行期间会在需要时从 GitHub 检查，成功缓存后 24 小时内不重复下载；失败至少间隔一小时再试。更新后自动刷新界面。
-- 数据先经过格式、日期和版本校验，再保存到 `~/Library/Application Support/MiniCalendar/holidays.json`。离线或下载失败时保留缓存；无有效缓存时使用内置安排和节日规则。
-- 后续只增加或修正假期数据不需要发布 App 新版：更新 JSON 并递增 `revision` 即可。使用现有 GitHub 仓库托管，无需自建服务器；日历显示规则或数据格式变化仍需要升级 App。维护方法见 [`Data/README.md`](Data/README.md)。
+- App 每 7 天读取一次 [`jiaqi.json`](https://general.lesignstatic.com/config/jiaqi.json) 检查正式放假安排；下载失败至少间隔一小时再试。接口的 `version` 未变化时保留当前数据，变化后自动刷新界面。
+- 接口数据会先转换并校验年份、日期区间、补班日和版本，再保存为内部格式到 `~/Library/Application Support/MiniCalendar/holidays.json`。`plans` 中的拼假建议不会进入日历；离线、响应无效或下载失败时保留上一次有效缓存。
+- [`Data/holidays.json`](Data/holidays.json) 继续作为随 App 打包的离线兜底。尚未获得正式安排的年份只使用内置节日当天规则，不推测连休或补班。维护方法见 [`Data/README.md`](Data/README.md)。
 
 跨设备同步由用户已在 macOS 中配置的 iCloud、Google 或 Exchange 等系统账户负责，App 不保存账户凭据。

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
   "years": {
     "2025": {
       "source": "https://www.gov.cn/zhengce/zhengceku/202411/content_6986383.htm",
@@ -295,6 +295,147 @@
           "kind": "dayOff"
         },
         "2026-10-10": {
+          "label": "补班",
+          "kind": "workday"
+        }
+      }
+    },
+    "2027": {
+      "source": "https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm",
+      "days": {
+        "2027-01-01": {
+          "label": "元旦",
+          "kind": "festival"
+        },
+        "2027-01-02": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-01-03": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-01-31": {
+          "label": "补班",
+          "kind": "workday"
+        },
+        "2027-02-05": {
+          "label": "除夕",
+          "kind": "festival"
+        },
+        "2027-02-06": {
+          "label": "春节",
+          "kind": "festival"
+        },
+        "2027-02-07": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-08": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-09": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-10": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-11": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-12": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-13": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-02-14": {
+          "label": "补班",
+          "kind": "workday"
+        },
+        "2027-04-03": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-04-04": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-04-05": {
+          "label": "清明",
+          "kind": "festival"
+        },
+        "2027-05-01": {
+          "label": "劳动节",
+          "kind": "festival"
+        },
+        "2027-05-02": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-05-03": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-05-04": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-05-05": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-05-08": {
+          "label": "补班",
+          "kind": "workday"
+        },
+        "2027-06-09": {
+          "label": "端午",
+          "kind": "festival"
+        },
+        "2027-09-15": {
+          "label": "中秋",
+          "kind": "festival"
+        },
+        "2027-09-26": {
+          "label": "补班",
+          "kind": "workday"
+        },
+        "2027-10-01": {
+          "label": "国庆",
+          "kind": "festival"
+        },
+        "2027-10-02": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-10-03": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-10-04": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-10-05": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-10-06": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-10-07": {
+          "label": "放假",
+          "kind": "dayOff"
+        },
+        "2027-10-09": {
           "label": "补班",
           "kind": "workday"
         }

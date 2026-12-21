@@ -7,6 +7,9 @@ NSNotificationName const MCAccentColorDidChangeNotification =
 
 static NSString * const MCAccentColorDefaultsKey = @"MiniCalendarAccentColor";
 static NSString * const MCDefaultAccentColorIdentifier = @"red";
+static NSString * const MCHolidayAPIAddress =
+    @"https://general.lesignstatic.com/config/jiaqi.json";
+static const NSTimeInterval MCHolidayRefreshInterval = 7 * 24 * 60 * 60;
 
 static NSArray<NSDictionary<NSString *, id> *> *MCAccentPalette(void) {
     static NSArray<NSDictionary<NSString *, id> *> *palette;
@@ -159,6 +162,9 @@ NSDate *MCDateFromKey(NSString *key) {
 @property(nonatomic) BOOL hasValidCache;
 
 - (BOOL)applyUpdateData:(NSData *)data;
+- (nullable NSDictionary *)normalizedUpdateDocumentFromData:(NSData *)data;
+- (nullable NSDictionary *)normalizedJiaqiDocument:(NSDictionary *)document;
+- (BOOL)applyUpdateDocument:(NSDictionary *)document;
 
 @end
 
@@ -252,9 +258,137 @@ NSDate *MCDateFromKey(NSString *key) {
 }
 
 - (BOOL)applyUpdateData:(NSData *)data {
-    if (data.length == 0 || data.length > 512 * 1024) return NO;
+    NSDictionary *normalized = [self normalizedUpdateDocumentFromData:data];
+    return normalized ? [self applyUpdateDocument:normalized] : NO;
+}
+
+- (NSDictionary *)normalizedUpdateDocumentFromData:(NSData *)data {
+    if (data.length == 0 || data.length > 512 * 1024) return nil;
     id document = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    if (![document isKindOfClass:NSDictionary.class]) return NO;
+    if (![document isKindOfClass:NSDictionary.class]) return nil;
+    if (document[@"schemaVersion"] != nil) return document;
+    return [self normalizedJiaqiDocument:document];
+}
+
+- (NSDictionary *)normalizedJiaqiDocument:(NSDictionary *)document {
+    NSNumber *version = document[@"version"];
+    NSNumber *primaryYear = document[@"year"];
+    NSArray *vacations = document[@"vacation"];
+    if (![version isKindOfClass:NSNumber.class] || version.longLongValue < 1
+        || version.doubleValue != version.longLongValue
+        || CFGetTypeID((__bridge CFTypeRef)version) == CFBooleanGetTypeID()
+        || ![primaryYear isKindOfClass:NSNumber.class]
+        || primaryYear.integerValue < 1901 || primaryYear.integerValue > 2199
+        || primaryYear.doubleValue != primaryYear.integerValue
+        || CFGetTypeID((__bridge CFTypeRef)primaryYear) == CFBooleanGetTypeID()
+        || ![vacations isKindOfClass:NSArray.class]
+        || vacations.count == 0 || vacations.count > 100) return nil;
+
+    NSDictionary *labels = @{
+        @"元旦": @"元旦", @"春节": @"春节", @"清明节": @"清明",
+        @"劳动节": @"劳动节", @"端午节": @"端午",
+        @"中秋节": @"中秋", @"国庆节": @"国庆",
+    };
+    NSMutableDictionary<NSString *, NSMutableDictionary *> *daysByYear =
+        [NSMutableDictionary dictionary];
+    NSMutableSet<NSString *> *workdays = [NSMutableSet set];
+    NSCalendar *calendar = MCCalendar();
+    BOOL foundPublishedSchedule = NO;
+
+    NSMutableDictionary *(^daysForKey)(NSString *) = ^NSMutableDictionary *(NSString *key) {
+        NSString *year = [key substringToIndex:4];
+        NSMutableDictionary *days = daysByYear[year];
+        if (!days) {
+            days = [NSMutableDictionary dictionary];
+            daysByYear[year] = days;
+        }
+        return days;
+    };
+    BOOL (^validDateKey)(NSString *) = ^BOOL(NSString *key) {
+        if (![key isKindOfClass:NSString.class] || key.length != 10) return NO;
+        NSDate *date = MCDateFromKey(key);
+        return date && [MCDateKey(date) isEqualToString:key];
+    };
+    void (^addFestival)(NSString *, NSString *) = ^(NSString *key, NSString *label) {
+        NSMutableDictionary *days = daysForKey(key);
+        NSDictionary *existing = days[key];
+        NSString *existingLabel = existing[@"label"];
+        if ([existing[@"kind"] isEqualToString:@"festival"]
+            && ![[existingLabel componentsSeparatedByString:@"·"] containsObject:label]) {
+            label = [existingLabel stringByAppendingFormat:@"·%@", label];
+        }
+        days[key] = @{@"label": label, @"kind": @"festival"};
+    };
+
+    for (id value in vacations) {
+        if (![value isKindOfClass:NSDictionary.class]) return nil;
+        NSDictionary *vacation = value;
+        NSString *name = vacation[@"name"];
+        NSString *label = [name isKindOfClass:NSString.class] ? labels[name] : nil;
+        NSNumber *entryYear = vacation[@"year"];
+        NSString *holidayKey = vacation[@"holiday"];
+        if (!label || ![entryYear isKindOfClass:NSNumber.class]
+            || entryYear.integerValue < 1901 || entryYear.integerValue > 2199
+            || entryYear.doubleValue != entryYear.integerValue
+            || CFGetTypeID((__bridge CFTypeRef)entryYear) == CFBooleanGetTypeID()
+            || !validDateKey(holidayKey)
+            || ![holidayKey hasPrefix:[NSString stringWithFormat:@"%04ld-", (long)entryYear.integerValue]]) return nil;
+
+        id startValue = vacation[@"start"];
+        id endValue = vacation[@"end"];
+        if (!startValue && !endValue) continue;
+        if (![startValue isKindOfClass:NSString.class] || ![endValue isKindOfClass:NSString.class]
+            || !validDateKey(startValue) || !validDateKey(endValue)) return nil;
+        NSDate *start = MCDateFromKey(startValue);
+        NSDate *end = MCDateFromKey(endValue);
+        if ([start compare:end] == NSOrderedDescending) return nil;
+        NSInteger span = [calendar components:NSCalendarUnitDay fromDate:start toDate:end options:0].day;
+        if (span < 0 || span > 30) return nil;
+        foundPublishedSchedule = foundPublishedSchedule || entryYear.integerValue == primaryYear.integerValue;
+        for (NSInteger offset = 0; offset <= span; offset++) {
+            NSString *key = MCDateKey([calendar dateByAddingUnit:NSCalendarUnitDay
+                                                           value:offset
+                                                          toDate:start
+                                                         options:0]);
+            NSMutableDictionary *days = daysForKey(key);
+            if (![days[key][@"kind"] isEqualToString:@"festival"]) {
+                days[key] = @{@"label": @"放假", @"kind": @"dayOff"};
+            }
+        }
+        if ([MCDateFromKey(holidayKey) compare:start] == NSOrderedAscending
+            || [MCDateFromKey(holidayKey) compare:end] == NSOrderedDescending) return nil;
+        addFestival(holidayKey, label);
+        if ([name isEqualToString:@"春节"]) {
+            NSString *eveKey = MCDateKey([calendar dateByAddingUnit:NSCalendarUnitDay
+                                                              value:-1
+                                                             toDate:MCDateFromKey(holidayKey)
+                                                            options:0]);
+            if ([MCDateFromKey(eveKey) compare:start] != NSOrderedAscending
+                && [MCDateFromKey(eveKey) compare:end] != NSOrderedDescending) {
+                addFestival(eveKey, @"除夕");
+            }
+        }
+        id occupied = vacation[@"occupied"] ?: @[];
+        if (![occupied isKindOfClass:NSArray.class] || [occupied count] > 31) return nil;
+        for (id key in occupied) {
+            if (!validDateKey(key)) return nil;
+            [workdays addObject:key];
+        }
+    }
+    if (!foundPublishedSchedule || daysByYear.count == 0) return nil;
+    for (NSString *key in workdays) {
+        NSMutableDictionary *days = daysForKey(key);
+        if (days[key] != nil) return nil;
+        days[key] = @{@"label": @"补班", @"kind": @"workday"};
+    }
+    NSMutableDictionary *years = [NSMutableDictionary dictionary];
+    for (NSString *year in daysByYear) {
+        years[year] = @{@"source": MCHolidayAPIAddress, @"days": [daysByYear[year] copy]};
+    }
+    return @{@"schemaVersion": @1, @"revision": version, @"years": years};
+}
+
+- (BOOL)applyUpdateDocument:(NSDictionary *)document {
     NSNumber *schema = document[@"schemaVersion"];
     NSNumber *revision = document[@"revision"];
     NSDictionary *years = document[@"years"];
@@ -273,8 +407,14 @@ NSDate *MCDateFromKey(NSString *key) {
         NSString *source = entry[@"source"];
         NSDictionary *days = entry[@"days"];
         NSURL *sourceURL = [source isKindOfClass:NSString.class] ? [NSURL URLWithString:source] : nil;
+        BOOL governmentSource = [sourceURL.host isEqualToString:@"gov.cn"]
+            || [sourceURL.host hasSuffix:@".gov.cn"];
+        BOOL configuredAPI = [sourceURL.host isEqualToString:@"general.lesignstatic.com"]
+            && [sourceURL.path isEqualToString:@"/config/jiaqi.json"]
+            && sourceURL.user == nil && sourceURL.password == nil && sourceURL.port == nil
+            && sourceURL.query == nil && sourceURL.fragment == nil;
         if (![sourceURL.scheme isEqualToString:@"https"]
-            || !([sourceURL.host isEqualToString:@"gov.cn"] || [sourceURL.host hasSuffix:@".gov.cn"])
+            || !(governmentSource || configuredAPI)
             || ![days isKindOfClass:NSDictionary.class] || days.count == 0 || days.count > 366) return NO;
         NSMutableDictionary *records = [NSMutableDictionary dictionary];
         for (NSString *key in days) {
@@ -315,13 +455,13 @@ NSDate *MCDateFromKey(NSString *key) {
     }
     NSDate *lastSuccess = self.cacheURL ? [NSFileManager.defaultManager
         attributesOfItemAtPath:self.cacheURL.path error:nil][NSFileModificationDate] : nil;
-    if (self.hasValidCache && lastSuccess && -lastSuccess.timeIntervalSinceNow < 24 * 60 * 60) {
+    if (self.hasValidCache && lastSuccess && -lastSuccess.timeIntervalSinceNow < MCHolidayRefreshInterval) {
         completion(NO);
         return;
     }
     self.refreshing = YES;
     self.lastRefreshAttempt = NSDate.date;
-    NSURL *URL = [NSURL URLWithString:@"https://raw.githubusercontent.com/nicing/mini-calendar/main/Data/holidays.json"];
+    NSURL *URL = [NSURL URLWithString:MCHolidayAPIAddress];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:URL
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
@@ -331,9 +471,8 @@ NSDate *MCDateFromKey(NSString *key) {
             self.refreshing = NO;
             BOOL changed = NO;
             if (!error && [(NSHTTPURLResponse *)response statusCode] == 200) {
-                changed = [self applyUpdateData:data];
-                id received = data.length <= 512 * 1024
-                    ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                NSDictionary *received = [self normalizedUpdateDocumentFromData:data];
+                changed = received ? [self applyUpdateDocument:received] : NO;
                 // Write only the validated active snapshot. Invalid responses never replace the cache.
                 if (self.cacheURL && (changed || [received isEqual:self.updateDocument])) {
                     [NSFileManager.defaultManager createDirectoryAtURL:self.cacheURL.URLByDeletingLastPathComponent

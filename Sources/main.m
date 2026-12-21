@@ -621,8 +621,8 @@ static int MCRunHolidayDataTests(void) {
     for (NSString *key in expected) {
         if (![[holidays holidayForDate:MCDateFromKey(key)].label isEqualToString:expected[key]]) return 42;
     }
-    if ([holidays holidayForDate:MCDateFromKey(@"2027-01-02")]
-        || [holidays holidayForDate:MCDateFromKey(@"2027-10-02")]) return 43;
+    if ([holidays holidayForDate:MCDateFromKey(@"2027-01-02")].kind != MCHolidayKindDayOff
+        || [holidays holidayForDate:MCDateFromKey(@"2027-10-02")].kind != MCHolidayKindDayOff) return 43;
     NSDate *next = nil;
     [holidays nextFestivalOnOrAfterDate:MCDateFromKey(@"2026-10-19") festivalDate:&next];
     if (![MCDateKey(next) isEqualToString:@"2027-01-01"]) return 44;
@@ -665,7 +665,37 @@ static int MCRunHolidayDataTests(void) {
         @"2026-01-03": @{@"label": @"补班", @"kind": @"workday"}}))]
         || [holidays holidayForDate:MCDateFromKey(@"2026-01-04")] != nil
         || ![[holidays holidayForDate:MCDateFromKey(@"2025-10-06")].label isEqualToString:@"中秋"]
-        || ![[holidays holidayForDate:MCDateFromKey(@"2026-01-01")].label isEqualToString:@"元旦"]) return 49;
+        || ![[holidays holidayForDate:MCDateFromKey(@"2026-01-01")].label isEqualToString:@"元旦"]
+        || [holidays holidayForDate:MCDateFromKey(@"2027-01-31")].kind != MCHolidayKindMakeUpWork
+        || ![[holidays holidayForDate:MCDateFromKey(@"2027-02-06")].label isEqualToString:@"春节"]) return 49;
+    NSDictionary *apiDocument = @{
+        @"year": @2027,
+        @"version": @200,
+        @"vacation": @[
+            @{@"holiday": @"2027-02-06", @"name": @"春节", @"year": @2027,
+              @"start": @"2027-02-05", @"end": @"2027-02-13",
+              @"occupied": @[@"2027-01-31", @"2027-02-14"]},
+            @{@"holiday": @"2028-01-01", @"name": @"元旦", @"year": @2028},
+        ],
+        @"plans": @{@"0": @{@"days": @[@[@"2027-02-01"]]}},
+    };
+    if (![holidays applyUpdateData:encode(apiDocument)]
+        || ![[holidays holidayForDate:MCDateFromKey(@"2027-02-05")].label isEqualToString:@"除夕"]
+        || ![[holidays holidayForDate:MCDateFromKey(@"2027-02-06")].label isEqualToString:@"春节"]
+        || [holidays holidayForDate:MCDateFromKey(@"2027-02-07")].kind != MCHolidayKindDayOff
+        || [holidays holidayForDate:MCDateFromKey(@"2027-01-31")].kind != MCHolidayKindMakeUpWork
+        || [holidays holidayForDate:MCDateFromKey(@"2027-02-14")].kind != MCHolidayKindMakeUpWork
+        || [holidays holidayForDate:MCDateFromKey(@"2027-02-01")] != nil
+        || ![[holidays holidayForDate:MCDateFromKey(@"2028-01-01")].label isEqualToString:@"元旦"]) return 50;
+    NSMutableDictionary *invalidAPI = apiDocument.mutableCopy;
+    invalidAPI[@"version"] = @201;
+    invalidAPI[@"vacation"] = @[
+        @{@"holiday": @"2027-02-06", @"name": @"春节", @"year": @2027,
+          @"start": @"2027-02-05", @"end": @"2027-02-13",
+          @"occupied": @[@"2027-02-10"]},
+    ];
+    if ([holidays applyUpdateData:encode(invalidAPI)]
+        || ![[holidays holidayForDate:MCDateFromKey(@"2027-02-06")].label isEqualToString:@"春节"]) return 52;
     NSURL *cache = [NSURL fileURLWithPath:[NSTemporaryDirectory()
         stringByAppendingPathComponent:[@"MiniCalendarCacheTest-" stringByAppendingString:NSUUID.UUID.UUIDString]]];
     [encode(document(@100, days)) writeToURL:cache atomically:YES];
@@ -693,10 +723,15 @@ static int MCRunHolidaySyncTest(void) {
         [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
     }
     MCHolidayService *offline = [[MCHolidayService alloc] initWithCacheURL:cache];
+    NSDictionary *snapshot = [service valueForKey:@"updateDocument"];
     BOOL valid = finished && [NSData dataWithContentsOfURL:cache].length > 0
-        && [[offline valueForKey:@"updateDocument"] isEqual:[service valueForKey:@"updateDocument"]]
+        && [[offline valueForKey:@"updateDocument"] isEqual:snapshot]
+        && [snapshot[@"years"][@"2027"][@"source"]
+            isEqualToString:@"https://general.lesignstatic.com/config/jiaqi.json"]
         && [offline holidayForDate:MCDateFromKey(@"2026-10-10")].kind == MCHolidayKindMakeUpWork
-        && [[offline holidayForDate:MCDateFromKey(@"2027-01-01")].label isEqualToString:@"元旦"];
+        && [offline holidayForDate:MCDateFromKey(@"2027-01-02")].kind == MCHolidayKindDayOff
+        && [offline holidayForDate:MCDateFromKey(@"2027-01-31")].kind == MCHolidayKindMakeUpWork
+        && [[offline holidayForDate:MCDateFromKey(@"2027-02-06")].label isEqualToString:@"春节"];
     [NSFileManager.defaultManager removeItemAtURL:directory error:nil];
     NSLog(@"Holiday remote download and offline cache test %@", valid ? @"passed" : @"FAILED");
     return valid ? 0 : 50;

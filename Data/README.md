@@ -1,21 +1,21 @@
 # 节假日数据更新
 
-App 固定读取本仓库 `main` 分支的 `Data/holidays.json`：
+App 每 7 天读取一次：
 
-`https://raw.githubusercontent.com/nicing/mini-calendar/main/Data/holidays.json`
+`https://general.lesignstatic.com/config/jiaqi.json`
 
-只更新数据时无需发布 Release 或 DMG，也无需部署服务器。用户需先升级到支持此能力的 1.2.0 或更新版本；GitHub 暂时不可访问时不会丢失本机数据。
+接口的 `vacation` 会在客户端转换为日期记录：`start...end` 为放假日期，`holiday` 为节日当天，`occupied` 为补班日期。春节假期中的除夕会单独标注；`plans` 仅为拼假建议，客户端完全忽略。接口 `version` 必须单调递增，否则客户端不会覆盖已有数据。
+
+远程数据经过完整格式和日期校验后才写入本地缓存。离线、超时、格式错误、日期冲突或版本未更新时继续使用上一次有效缓存；`Data/holidays.json` 是随 App 打包的离线兜底。
 
 ## 发布流程
 
-1. 核对国务院公布的正式年度通知，在 `years` 中添加或修改对应年份。不要把推测的调休安排写入数据。
-2. 每年的 `source` 填写可追溯的官方 HTTPS 通知页面（`gov.cn` 或其子域名）。`days` 必须包含该年全部已公布的放假日和补班日；同年新数据会整体替换旧数据，以便移除错误日期。未列出的日期使用节日当天的离线规则。
-3. 将顶层正整数 `revision` 加一。保留已有年份；客户端拒绝同版或更旧版本覆盖当前数据。需要回滚日期时也发布更大的 revision。
-4. 验证 JSON，构建并运行自检，再提交到 `main`。数据在线后可运行 `.build/MiniCalendar.app/Contents/MacOS/MiniCalendar --self-test-holiday-sync` 验证实际下载和离线缓存。
+1. 先核对国务院公布的正式年度通知，不要把预测日期写入 `start`、`end` 或 `occupied`。
+2. 发布新安排时更新接口的 `vacation`，并将顶层正整数 `version` 增大。需要回滚错误日期时同样必须发布更大的 `version`。
+3. 未公布完整安排的未来节日可只提供 `holiday`、`name` 和 `year`；客户端仍使用本地节日规则，不据此推测连休或补班。
+4. 数据上线后运行 `.build/MiniCalendar.app/Contents/MacOS/MiniCalendar --self-test-holiday-sync`，验证实际下载、转换及离线缓存。
 
-字段：`schemaVersion` 目前为 `1`；`years` 以四位年份为键。每个 `days` 条目以严格的 `YYYY-MM-DD` 为键，包含 `label` 和 `kind`。`kind` 为 `festival`（节日当天）、`dayOff`（放假）、`workday`（补班）。节日当天优先填写节日名，而非“放假”。同日多个节日可使用“国庆·中秋”。
-
-修改一个日期无需改 App 代码。`schemaVersion` 或离线计算规则发生不兼容变化时，才需要更新 App。
+客户端只接受已知节日名称、有效的 `YYYY-MM-DD` 日期、最长 31 天的区间，以及不与放假日冲突的补班日。接口结构或日期语义发生不兼容变化时需要更新 App。
 
 ## 日期来源
 
